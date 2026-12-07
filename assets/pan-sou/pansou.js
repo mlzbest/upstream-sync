@@ -1,13 +1,14 @@
 // ═══ 自包含 CatVod spider：盘搜云搜（so.252035.xyz）═══
 // 零网络依赖：import 全部走映侠内置 assets://js/lib/*（QuickJS 本地库）
+// 网络调用走 globalThis.http()（QuickJS 注入的全局），参数：
+//   http(url, { method, body, headers, timeout, allowError, buffer })
+// 返回：{ code, content, headers }（content 是字符串）
 // 入口：export default spider，方法 init/home/category/detail/search/play
 // 映侠侧配置（sites 条目）：
 //   api   = 本文件的 CDN 地址
 //   ext.url = https://so.252035.xyz    （盘搜服务根，可改）
 //   ext.types = quark,baidu,aliyun,magnet （可裁）
 //   ext.needPwd = 1                     （提取码拼进 url 尾巴）
-
-import * as cheerio from 'assets://js/lib/cheerio.min.js';   // 仅备用，本 spider 不解析 HTML
 
 // 全局配置（由 init 注入）
 let _root = 'https://so.252035.xyz';
@@ -22,17 +23,29 @@ const PANSOU_TYPE_LABEL   = { quark:'夸克', aliyun:'阿里', baidu:'百度', u
                               '115':'115', mobile:'移动', magnet:'磁力', ed2k:'电驴' };
 const PANSOU_MAX = 400;
 
-async function ensureToken() {
+// 封装 http()：POST JSON
+function postJSON(url, body, headers) {
+    var opts = {
+        method: 'POST',
+        body: JSON.stringify(body),
+        headers: headers || {},
+        timeout: 30000,
+        allowError: true
+    };
+    var r = globalThis.http(url, opts);
+    var text = String(r && r.content || '');
+    var code = Number(r && r.code || 0);
+    if (code >= 400) throw new Error('HTTP ' + code);
+    return text ? JSON.parse(text) : {};
+}
+
+function ensureToken() {
     if (!_username || !_password) return '';
     if (_token && _tokenExpiresAt > Date.now() + 60000) return _token;
     try {
-        const r = await request(_root + '/api/auth/token', {
-            method: 'POST',
-            data: JSON.stringify({ username: _username, password: _password }),
-            headers: { 'Content-Type': 'application/json' },
-            dataType: 'json'
-        });
-        const body = (r && (r.body || r.data)) || r || {};
+        var body = postJSON(_root + '/api/auth/token',
+            { username: _username, password: _password },
+            { 'Content-Type': 'application/json' });
         _token = String(body.token || body.access_token || '');
         _tokenExpiresAt = Number(body.expires_at || 0);
         return _token;
@@ -82,25 +95,22 @@ const spider = {
         console.log && console.log('[PanSou] init root=', _root, 'types=', _types.join(','), 'needPwd=', _needPwd);
     },
 
-    home: async function () {
+    home: function () {
         return { ret: '1', data: [] };
     },
 
-    category: async function () {
+    category: function () {
         return { ret: '1', class_data: [], vod_data: [] };
     },
 
-    search: async function (key, pg, ext) {
+    search: function (key, pg, ext) {
         if (!key) return { ret: '1', list: [] };
         var payload = { kw: key, res: 'merge', src: 'all', cloud_types: _types };
         var headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
-        var tok = await ensureToken();
+        var tok = ensureToken();
         if (tok) headers.Authorization = 'Bearer ' + tok;
-        var resp = await request(_root + '/api/search', {
-            method: 'POST', data: JSON.stringify(payload), headers: headers, dataType: 'json'
-        });
-        var body = (resp && (resp.body || resp.data)) || resp || {};
-        var data = body.data || body;
+        var resp = postJSON(_root + '/api/search', payload, headers);
+        var data = resp.data || resp;
         var merged = (data && data.merged_by_type) || {};
         var out = [];
         Object.keys(merged).forEach((typeKey) => {
@@ -112,14 +122,14 @@ const spider = {
         return { ret: '1', list: out };
     },
 
-    detail: async function (id) {
+    detail: function (id) {
         return {
             ret: '1',
             data: { vod_name: '网盘直链', vod_content: '', vod_play_from: 'tv', vod_play_url: '' }
         };
     },
 
-    play: async function (id) {
+    play: function (id) {
         var parts = String(id || '').split('|');
         var url   = parts[1] || '';
         var pwd   = parts[2] || '';
@@ -134,12 +144,12 @@ const spider = {
         };
     },
 
-    // drpy2 兼容别名
-    getHome:     async function () { return this.home(); },
-    getCategory: async function () { return this.category(); },
-    getSearch:   async function (k, p) { return this.search(k, p); },
-    getDetail:   async function (i) { return this.detail(i); },
-    getPlay:     async function (i) { return this.play(i); }
+    // drpy2 兼容别名（同步）
+    getHome:     function () { return this.home(); },
+    getCategory: function () { return this.category(); },
+    getSearch:   function (k, p) { return this.search(k, p); },
+    getDetail:   function (i) { return this.detail(i); },
+    getPlay:     function (i) { return this.play(i); }
 };
 
 export default spider;
