@@ -1,0 +1,24 @@
+{
+  "sites": [
+    {
+      "key": "PanSou",
+      "name": "📀盘搜云搜┃夸克/百度/磁力",
+      "type": 3,
+      "api": "https://cdn.jsdelivr.net/gh/hjdhnx/dr_py@main/libs/drpy2.min.js",
+      "exts": "https://cdn.jsdelivr.net/gh/mlzbest/upstream-sync@main/assets/pan-sou/盘搜云搜.js",
+      "ext": {
+        "url": "https://so.252035.xyz",
+        "types": "quark,aliyun,baidu,uc,tianyi,xunlei,123,115,mobile,magnet,ed2k",
+        "needPwd": "1",
+        "username": "",
+        "password": ""
+      },
+      "style": { "type": "rect", "ratio": 1.755 },
+      "timeout": 15,
+      "playerType": "2",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 0
+    }
+  ]
+}
