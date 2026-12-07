@@ -4,7 +4,7 @@
       "key": "PanSou",
       "name": "📀盘搜云搜┃夸克/百度/磁力",
       "type": 3,
-      "api": "https://raw.githubusercontent.com/mlzbest/upstream-sync/main/assets/pan-sou/pansou.js?v=5",
+      "api": "https://raw.githubusercontent.com/mlzbest/upstream-sync/main/assets/pan-sou/pansou.js?v=6",
       "ext": {
         "url": "https://so.252035.xyz",
         "types": "quark,aliyun,baidu,uc,tianyi,xunlei,123,115,mobile,magnet,ed2k",
