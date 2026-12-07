@@ -13,6 +13,7 @@
 let _root = 'https://so.252035.xyz';
 let _types = ['quark','aliyun','baidu','uc','tianyi','xunlei','123','115','mobile','magnet','ed2k'];
 let _needPwd = true;
+let _referer = 'https://vvee.ccwu.cc/';
 let _username = '';
 let _password = '';
 let _token = '';
@@ -54,7 +55,9 @@ function ensureToken() {
     try {
         var body = postJSON(_root + '/api/auth/token',
             { username: _username, password: _password },
-            { 'Content-Type': 'application/json' });
+            { 'Content-Type': 'application/json', 'Accept': 'application/json',
+              'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)',
+              'Referer': _referer });
         _token = String(body.token || body.access_token || '');
         _tokenExpiresAt = Number(body.expires_at || 0);
         return _token;
@@ -100,6 +103,7 @@ export default {
             var t = String(cfg.types || '').split(',').map(function(s){return s.trim().toLowerCase();}).filter(Boolean);
             if (t.length) _types = t;
             _needPwd  = String(cfg.needPwd || '1') !== '0';
+            _referer  = String(cfg.referer || 'https://vvee.ccwu.cc/');
             _username = String(cfg.username || '');
             _password = String(cfg.password || '');
         }
@@ -117,8 +121,9 @@ export default {
     search: function (key, pg, extend) {
         if (!key) return { list: [] };
         var payload = { kw: key, res: 'merge', src: 'all', cloud_types: _types };
-        var headers = { 'Content-Type': 'application/json', 'Accept': 'application/json',
-                        'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' };
+            var headers = { 'Content-Type': 'application/json', 'Accept': 'application/json',
+                        'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)',
+                        'Referer': _referer };
         var tok = ensureToken();
         if (tok) headers.Authorization = 'Bearer ' + tok;
         var resp;
