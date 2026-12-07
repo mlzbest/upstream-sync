@@ -145,29 +145,42 @@ export default {
         var label = parts[0] || '网盘';
         var url   = parts[1] || '';
         var pwd   = parts[2] || '';
-        var playFrom = /magnet:/.test(url) ? '磁力' : /ed2k:/.test(url) ? '电驴' : '网盘';
-        var playUrl  = url + (_needPwd && pwd ? ('\n' + pwd) : '');
+        var isMagnet = /magnet:/.test(url);
+        var isEd2k   = /ed2k:/.test(url);
+        var playFrom = isMagnet ? '磁力' : isEd2k ? '电驴' : '网盘';
+        var hint = isMagnet
+            ? '磁力链接：复制到本地播放器（如 nPlayer / proPlayer）'
+            : isEd2k
+            ? '电驴链接：复制到本地下载器'
+            : '网盘链接：复制到「我的云盘」源（需先登录该网盘账号）或本地网盘 App' +
+              (pwd ? '，提取码 ' + pwd : '');
+        var content =
+            '链接:\n' + url +
+            (pwd ? '\n提取码: ' + pwd : '') +
+            '\n\n' + hint +
+            '\n\n外部链接无法在映侠内直接播放，请复制后到本地播放器 / 网盘客户端打开。';
         return { list: [{
             vod_id:       id,
-            vod_name:     label + ' · ' + (parts[0] || '直链'),
+            vod_name:     label + ' · 直链',
             vod_pic:      '',
             vod_remarks:  pwd ? ('提取码:' + pwd) : playFrom,
-            vod_content:  (url + (pwd ? ('\n提取码: ' + pwd) : '')).trim(),
+            vod_content:  content,
             vod_play_from:  playFrom,
-            vod_play_url:   playUrl
+            vod_play_url:   url + (pwd ? ('\n' + pwd) : '')
         }] };
     },
 
-    // play 直接回网盘链接，交给 playerType=2 的云盘源 / 播放器处理
+    // 外部网盘链接不是 http 流，无法在映侠内直接播放。
+    // 返回空 url + msg 提示，让用户去「我的云盘」源（需先登录网盘账号）或本地播放器打开。
     play: function (id) {
         var parts = String(id || '').split('|');
         var url   = parts[1] || '';
         var pwd   = parts[2] || '';
-        var playFrom = /magnet:/.test(url) ? 'magnet' : /ed2k:/.test(url) ? 'ed2k' : 'tv';
-        return {
-            parse: 0,
-            url:   url + (pwd ? ('\n' + pwd) : ''),
-            header: {}
-        };
+        var isMagnet = /magnet:/.test(url);
+        var isEd2k   = /ed2k:/.test(url);
+        var hint = (isMagnet ? '磁力链接' : isEd2k ? '电驴链接' : '网盘链接') +
+                   '请在「我的云盘」源或本地播放器中打开' +
+                   (pwd ? '（提取码:' + pwd + '）' : '');
+        return { parse: 0, url: '', msg: hint };
     }
 };
