@@ -1,8 +1,8 @@
 // ═══ 自包含 CatVod spider：盘搜云搜（so.252035.xyz）═══
-// 零网络依赖：import 全部走映侠内置 assets://js/lib/*（QuickJS 本地库）
-// 网络调用走 globalThis.http()（QuickJS 注入的全局），参数：
-//   http(url, { method, body, headers, timeout, allowError, buffer })
-// 返回：{ code, content, headers }（content 是字符串）
+// 网络走 globalThis.req(url, options)（映侠 QuickJS 注入的全局）
+// 参考 AppRJ.js / App88.js 的内置 spider 写法
+//   req(url, { method, body, headers, timeout })  →  { code, content, headers }
+// content 是字符串；code >= 400 时 content 仍可读
 // 入口：export default spider，方法 init/home/category/detail/search/play
 // 映侠侧配置（sites 条目）：
 //   api   = 本文件的 CDN 地址
@@ -10,7 +10,6 @@
 //   ext.types = quark,baidu,aliyun,magnet （可裁）
 //   ext.needPwd = 1                     （提取码拼进 url 尾巴）
 
-// 全局配置（由 init 注入）
 let _root = 'https://so.252035.xyz';
 let _types = ['quark','aliyun','baidu','uc','tianyi','xunlei','123','115','mobile','magnet','ed2k'];
 let _needPwd = true;
@@ -23,20 +22,20 @@ const PANSOU_TYPE_LABEL   = { quark:'夸克', aliyun:'阿里', baidu:'百度', u
                               '115':'115', mobile:'移动', magnet:'磁力', ed2k:'电驴' };
 const PANSOU_MAX = 400;
 
-// 封装 http()：POST JSON
 function postJSON(url, body, headers) {
     var opts = {
         method: 'POST',
         body: JSON.stringify(body),
         headers: headers || {},
-        timeout: 30000,
-        allowError: true
+        timeout: 30000
     };
-    var r = globalThis.http(url, opts);
-    var text = String(r && r.content || '');
-    var code = Number(r && r.code || 0);
-    if (code >= 400) throw new Error('HTTP ' + code);
-    return text ? JSON.parse(text) : {};
+    var r = globalThis.req(url, opts);
+    if (!r) return {};
+    var text = String(r.content || '');
+    var code = Number(r.code || 0);
+    if (code >= 400) throw new Error('HTTP ' + code + ' ' + text.slice(0, 120));
+    if (!text) return {};
+    return JSON.parse(text);
 }
 
 function ensureToken() {
@@ -81,51 +80,59 @@ function toListItems(entries, diskType, kw) {
     return items;
 }
 
-const spider = {
-    init: function (extend, requestHeaders) {
-        if (extend) {
-            var r = String(extend.url      || '').replace(/\/+$/, '');
+export default {
+    init: function (extend) {
+        var cfg = extend;
+        if (typeof cfg === 'string') { try { cfg = JSON.parse(cfg || '{}'); } catch (e) { cfg = {}; } }
+        if (cfg) {
+            var r = String(cfg.url || '').replace(/\/+$/, '');
             if (r) _root = r;
-            var t = String(extend.types    || '').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
+            var t = String(cfg.types || '').split(',').map(function(s){return s.trim().toLowerCase();}).filter(Boolean);
             if (t.length) _types = t;
-            _needPwd  = String(extend.needPwd   || '1') !== '0';
-            _username = String(extend.username  || '');
-            _password = String(extend.password  || '');
+            _needPwd  = String(cfg.needPwd || '1') !== '0';
+            _username = String(cfg.username || '');
+            _password = String(cfg.password || '');
         }
         console.log && console.log('[PanSou] init root=', _root, 'types=', _types.join(','), 'needPwd=', _needPwd);
     },
 
     home: function () {
-        return { ret: '1', data: [] };
+        return { class: [], list: [], filters: {} };
     },
 
-    category: function () {
-        return { ret: '1', class_data: [], vod_data: [] };
+    category: function (tid, pg, filter, extend) {
+        return { list: [], page: Number(pg || 1), pagecount: 1, limit: 20, total: 0 };
     },
 
-    search: function (key, pg, ext) {
-        if (!key) return { ret: '1', list: [] };
+    search: function (key, pg, extend) {
+        if (!key) return { list: [] };
         var payload = { kw: key, res: 'merge', src: 'all', cloud_types: _types };
-        var headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+        var headers = { 'Content-Type': 'application/json', 'Accept': 'application/json',
+                        'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' };
         var tok = ensureToken();
         if (tok) headers.Authorization = 'Bearer ' + tok;
-        var resp = postJSON(_root + '/api/search', payload, headers);
-        var data = resp.data || resp;
+        var resp;
+        try { resp = postJSON(_root + '/api/search', payload, headers); }
+        catch (e) {
+            console.warn && console.warn('[PanSou] search failed:', e && e.message);
+            return { list: [], error: String(e && e.message || e) };
+        }
+        var data = resp && (resp.data || resp);
         var merged = (data && data.merged_by_type) || {};
         var out = [];
-        Object.keys(merged).forEach((typeKey) => {
+        Object.keys(merged).forEach(function(typeKey) {
             if (out.length >= PANSOU_MAX) return;
             var dt = String(typeKey || '').toLowerCase();
             var slice = toListItems(merged[typeKey], dt, key);
             out = out.concat(slice.slice(0, PANSOU_MAX - out.length));
         });
-        return { ret: '1', list: out };
+        return { list: out, page: 1, pagecount: 1, limit: PANSOU_MAX, total: out.length };
     },
 
     detail: function (id) {
         return {
-            ret: '1',
-            data: { vod_name: '网盘直链', vod_content: '', vod_play_from: 'tv', vod_play_url: '' }
+            vod_name: '网盘直链', vod_content: '',
+            vod_play_from: 'tv', vod_play_url: ''
         };
     },
 
@@ -135,21 +142,9 @@ const spider = {
         var pwd   = parts[2] || '';
         var playFrom = /magnet:/.test(url) ? 'magnet' : /ed2k:/.test(url) ? 'ed2k' : 'tv';
         return {
-            ret: '1',
-            data: {
-                vod_name:       (parts[0] || '网盘') + ' 直链',
-                vod_play_from:  playFrom,
-                vod_play_url:   url + (pwd ? ('\n' + pwd) : '')
-            }
+            vod_name:       (parts[0] || '网盘') + ' 直链',
+            vod_play_from:  playFrom,
+            vod_play_url:   url + (pwd ? ('\n' + pwd) : '')
         };
-    },
-
-    // drpy2 兼容别名（同步）
-    getHome:     function () { return this.home(); },
-    getCategory: function () { return this.category(); },
-    getSearch:   function (k, p) { return this.search(k, p); },
-    getDetail:   function (i) { return this.detail(i); },
-    getPlay:     function (i) { return this.play(i); }
+    }
 };
-
-export default spider;
