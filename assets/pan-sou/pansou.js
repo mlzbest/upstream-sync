@@ -29,7 +29,17 @@ function postJSON(url, body, headers) {
         headers: headers || {},
         timeout: 30000
     };
-    var r = globalThis.req(url, opts);
+    var r;
+    try {
+        // 兼容多种注入方式：prelude 把 req 挂到 globalThis，但 QuickJS 里
+        // globalThis 标识符未必是全局变量。优先走裸 req，回退到 globalThis。
+        if (typeof req === 'function') { r = req(url, opts); }
+        else if (typeof globalThis !== 'undefined' && typeof globalThis.req === 'function') { r = globalThis.req(url, opts); }
+        else { throw new Error('req 未注入（QuickJS 引擎缺网络函数）'); }
+    } catch (e) {
+        if (e && e.message && e.message.indexOf('req 未注入') === 0) throw e;
+        throw e;
+    }
     if (!r) return {};
     var text = String(r.content || '');
     var code = Number(r.code || 0);
