@@ -23,30 +23,45 @@ const PANSOU_TYPE_LABEL   = { quark:'夸克', aliyun:'阿里', baidu:'百度', u
                               '115':'115', mobile:'移动', magnet:'磁力', ed2k:'电驴' };
 const PANSOU_MAX = 400;
 
-function postJSON(url, body, headers) {
-    var opts = {
-        method: 'POST',
-        body: JSON.stringify(body),
-        headers: headers || {},
-        timeout: 30000
-    };
-    var r;
-    try {
-        // 兼容多种注入方式：prelude 把 req 挂到 globalThis，但 QuickJS 里
-        // globalThis 标识符未必是全局变量。优先走裸 req，回退到 globalThis。
-        if (typeof req === 'function') { r = req(url, opts); }
-        else if (typeof globalThis !== 'undefined' && typeof globalThis.req === 'function') { r = globalThis.req(url, opts); }
-        else { throw new Error('req 未注入（QuickJS 引擎缺网络函数）'); }
-    } catch (e) {
-        if (e && e.message && e.message.indexOf('req 未注入') === 0) throw e;
-        throw e;
+function postJSON(url, body, headers, maxRetry) {
+    maxRetry = (typeof maxRetry === 'number') ? maxRetry : 3;
+    var lastErr = '';
+    for (var attempt = 1; attempt <= maxRetry; attempt++) {
+        var opts = {
+            method: 'POST',
+            body: JSON.stringify(body),
+            headers: headers || {},
+            timeout: 30000
+        };
+        var r;
+        try {
+            // 兼容多种注入方式：prelude 把 req 挂到 globalThis，但 QuickJS 里
+            // globalThis 标识符未必是全局变量。优先走裸 req，回退到 globalThis。
+            if (typeof req === 'function') { r = req(url, opts); }
+            else if (typeof globalThis !== 'undefined' && typeof globalThis.req === 'function') { r = globalThis.req(url, opts); }
+            else { throw new Error('req 未注入（QuickJS 引擎缺网络函数）'); }
+        } catch (e) {
+            if (e && e.message && e.message.indexOf('req 未注入') === 0) throw e;
+            lastErr = '网络异常 ' + (e && e.message || e);
+            if (attempt < maxRetry) { continue; }
+            throw new Error(lastErr);
+        }
+        if (!r) { lastErr = '空响应'; continue; }
+        var text = String(r.content || '');
+        var code = Number(r.code || 0);
+        if (code === 0 && !text) { lastErr = 'HTTP 0 空响应'; continue; }
+        if (code >= 400) {
+            // 403 通常是反爬/鉴权问题，重试无意义；400/5xx 多为服务抖，重试
+            if (code === 403) throw new Error('HTTP 403 ' + text.slice(0, 120));
+            lastErr = 'HTTP ' + code + ' ' + text.slice(0, 120);
+            if (attempt < maxRetry) { continue; }
+            throw new Error(lastErr);
+        }
+        if (!text) { lastErr = 'HTTP ' + code + ' 空 body'; continue; }
+        try { return JSON.parse(text); }
+        catch (je) { lastErr = 'JSON 解析失败: ' + je; continue; }
     }
-    if (!r) return {};
-    var text = String(r.content || '');
-    var code = Number(r.code || 0);
-    if (code >= 400) throw new Error('HTTP ' + code + ' ' + text.slice(0, 120));
-    if (!text) return {};
-    return JSON.parse(text);
+    throw new Error(lastErr || '重试 ' + maxRetry + ' 次失败');
 }
 
 function ensureToken() {
