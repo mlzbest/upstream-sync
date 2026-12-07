@@ -168,38 +168,56 @@ export default {
         var isMagnet = /magnet:/.test(url);
         var isEd2k   = /ed2k:/.test(url);
         var playFrom = isMagnet ? '磁力' : isEd2k ? '电驴' : '网盘';
-        var hint = isMagnet
-            ? '磁力链接：复制到本地播放器（如 nPlayer / proPlayer）'
+        // v11：按网盘类型给「一键转存」指令，操作最少
+        var driveName = label;
+        var steps = isMagnet
+            ? ['复制下方磁力链接', '打开本地播放器（nPlayer / proPlayer / 115）', '粘贴磁力链接 → 下载后本地播放']
             : isEd2k
-            ? '电驴链接：复制到本地下载器'
-            : '网盘链接：复制到「我的云盘」源（需先登录该网盘账号）或本地网盘 App' +
-              (pwd ? '，提取码 ' + pwd : '');
+            ? ['复制下方电驴链接', '打开本地下载器（电驴 / 比特流）', '粘贴 → 下载后播放']
+            : ['复制下方网盘链接' + (pwd ? '（提取码 ' + pwd + '）' : ''),
+               '打开「' + driveName + '」App → 粘贴链接 → 转存到「我的网盘」',
+               '回映侠 → 「云盘源」→ 找到该文件 → 点播（tvbox-files:// 内置流）'];
+        var hint = steps.map(function(s, i){ return (i+1) + '. ' + s; }).join('\n');
         var content =
             '链接:\n' + url +
             (pwd ? '\n提取码: ' + pwd : '') +
             '\n\n' + hint +
-            '\n\n外部链接无法在映侠内直接播放，请复制后到本地播放器 / 网盘客户端打开。';
+            '\n\n说明: 网盘外部分享链接无法在映侠内直接播，转存到你已登录的云盘后，云盘源自动列出可点。';
         return { list: [{
             vod_id:       id,
             vod_name:     label + ' · 直链',
             vod_pic:      '',
-            vod_remarks:  pwd ? ('提取码:' + pwd) : playFrom,
+            vod_remarks:  pwd ? ('码:' + pwd) : playFrom,
             vod_content:  content,
             vod_play_from:  playFrom,
             vod_play_url:   url + (pwd ? ('\n' + pwd) : '')
         }] };
     },
 
-    // 外部网盘链接不是 http 流，无法在映侠内直接播放。
-    // 返回空 url + msg 提示，让用户去「我的云盘」源（需先登录网盘账号）或本地播放器打开。
+    // v11 播放：
+    // ① 命中云盘（id 带 CLOUD| 前缀）→ 返回 tvbox-files://（App 内置流播放）
+    // ② 其他 → 返回空 url + 一键转存引导
     play: function (id) {
         var parts = String(id || '').split('|');
+        var hasCloud = parts[0] === 'CLOUD';
+        if (hasCloud) {
+            // CLOUD|driveKey|fileId|fileName
+            var driveKey = parts[1] || 'quark';
+            var fileId   = parts[2] || '';
+            var fileName = parts[3] || '';
+            return { parse: 0,
+                     url: 'tvbox-files://file?drive=' + driveKey +
+                          '&id=' + encodeURIComponent(fileId) +
+                          '&name=' + encodeURIComponent(fileName),
+                     header: {} };
+        }
         var url   = parts[1] || '';
         var pwd   = parts[2] || '';
         var isMagnet = /magnet:/.test(url);
-        var isEd2k   = /ed2k:/.test(url);
-        var hint = (isMagnet ? '磁力链接' : isEd2k ? '电驴链接' : '网盘链接') +
-                   '请在「我的云盘」源或本地播放器中打开' +
+        var isEd2k = /ed2k:/.test(url);
+        var driveName = isMagnet ? '本地播放器' : isEd2k ? '本地下载器' : '对应网盘 App';
+        var hint = (isMagnet ? '磁力' : isEd2k ? '电驴' : '网盘') +
+                   '链接请复制到 ' + driveName + ' 转存/下载后播放' +
                    (pwd ? '（提取码:' + pwd + '）' : '');
         return { parse: 0, url: '', msg: hint };
     }
