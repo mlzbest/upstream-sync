@@ -2,6 +2,10 @@ name: Mirror tvbox-silicon to mmusic
 
 # A full mirror must not contain any extra files, so the scheduler lives in
 # this separate controller repository and pushes into mlzbest/mmusic.
+#
+# Per boss directive (2026-12-08 08:50 Beijing): upstream changes no longer
+# auto-trigger the IPA build. The mirror is now the ONLY automated pipeline;
+# build-unsigned-ipa.yml stays in the controller for manual re-enablement.
 on:
   schedule:
     - cron: '7 1 * * *'   # 01:07 UTC = 09:07 Asia/Shanghai, every day
@@ -49,23 +53,12 @@ jobs:
           fi
 
       # Keep this controller repository active so GitHub does not disable
-      # scheduled workflows after 60 days of inactivity.
-      # Only build when the source actually changed. A full cold build takes
-      # ~57 min, so an unchanged upstream must not trigger one every day.
-      - name: Trigger IPA build when upstream main changed
-        if: env.MAIN_CHANGED == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.MIRROR_TOKEN }}
-        run: |
-          echo "upstream main moved: $MAIN_BEFORE -> $MAIN_AFTER"
-          if ! gh workflow run build-unsigned-ipa.yml --repo mlzbest/upstream-sync --ref main; then
-            echo "::warning::IPA build could not be triggered (check MIRROR_TOKEN workflow scope)"
-          fi
-
+      # scheduled workflows after 60 days of inactivity. (No build trigger:
+      # boss directive 2026-12-08 disables auto-IPA builds, mirror-only.)
       - name: Record successful sync
         run: |
           set -e
-          echo "$(date -u +%FT%TZ) mirror ok" >> last-sync.log
+          echo "$(date -u +%FT%TZ) mirror ok main=$MAIN_AFTER" >> last-sync.log
           git config user.name "mirror-bot"
           git config user.email "mirror-bot@users.noreply.github.com"
           git add last-sync.log
