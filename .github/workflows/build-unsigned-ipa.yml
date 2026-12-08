@@ -22,8 +22,9 @@
 # Output is an UNSIGNED .ipa: sign with Sideloadly / AltStore / SideStore and
 # a free Apple ID (7-day refresh). Upstream is GPL-3.0.
 #
-# Triggers: manual (Actions -> Run workflow), or automatically from mirror.yml
-# whenever the upstream main branch SHA changes.
+# Triggers: DISABLED since 2026-12-08 (boss directive: mirror-only, no IPA builds).
+# The workflow_dispatch block below is fully commented out. To re-enable, un-comment
+# the on.workflow_dispatch block AND remove the "no build trigger" guard in mirror.yml.
 #
 name: Build unsigned iOS IPA
 
