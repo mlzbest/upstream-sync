@@ -28,21 +28,26 @@
 name: Build unsigned iOS IPA
 
 on:
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: "Release tag; blank = v<versionName>-yyyyMMddHHmm"
-        required: false
-        type: string
-      release_notes:
-        description: "Release notes (use \n for newlines)"
-        required: false
-        type: string
-      prerelease:
-        description: "Mark as pre-release"
-        required: false
-        default: false
-        type: boolean
+  # Boss directive 2026-12-08 08:50 Beijing: mirror-only, no IPA builds.
+  # The entire workflow_dispatch block below is commented out to keep
+  # the file parseable while preventing any run (manual or auto).
+  # To re-enable, remove the leading # on each line of the block that follows.
+  #
+  # workflow_dispatch:
+  #   inputs:
+  #     release_tag:
+  #       description: "Release tag; blank = v<versionName>-yyyyMMddHHmm"
+  #       required: false
+  #       type: string
+  #     release_notes:
+  #       description: "Release notes (use \\n for newlines)"
+  #       required: false
+  #       type: string
+  #     prerelease:
+  #       description: "Mark as pre-release"
+  #       required: false
+  #       default: false
+  #       type: boolean
 
 permissions:
   contents: write
